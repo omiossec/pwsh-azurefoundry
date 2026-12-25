@@ -39,7 +39,7 @@ Run them in order in one session: each one uses the variables of the previous on
 | `05-streaming.ps1` | Streamed completion (server-sent events) with `HttpClient` |
 | `06-conversation.ps1` | Multi-turn conversation (the Paris example) |
 | `07-decision.ps1` | Decision model: the urgency example, then ticket triage |
-| `08-deploy.ps1` | Deploy `text-embedding-3-small`, poll, wait for the data plane |
+| `08-deploy.ps1` | Deploy `mistral-small-2503`, poll, wait for the data plane |
 | `09-cleanup.ps1` | Delete the deployment, dispose of the secrets and drop them from the session |
 
 ```powershell

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Article step 8: deploy a model (text-embedding-3-small), wait until it answers, and call it.
+    Article step 8: deploy a model (mistral-small-2503), wait until it answers, and call it.
 .DESCRIPTION
     Needs 01-connect.ps1. Sets $deploymentUri for 09-cleanup.ps1. Needs the Cognitive Services Contributor
     role on the resource.
@@ -26,10 +26,14 @@ for ($poll = 1; $deployment.properties.provisioningState -notin 'Succeeded', 'Fa
 if ($deployment.properties.provisioningState -ne 'Succeeded') { throw "Deployment $deploymentName failed." }
 
 # 'Succeeded' on ARM does not mean ready: the data plane answers 404 for about 20 more seconds
-$body = @{ model = $deploymentName; input = 'PowerShell loves REST' } | ConvertTo-Json
+$body = @{
+    model      = $deploymentName
+    max_tokens = 50
+    messages   = @( @{ role = 'user'; content = 'Say hello to PowerShell in five words.' } )
+} | ConvertTo-Json -Depth 5
 for ($attempt = 1; ; $attempt++) {
     try {
-        $embedding = Invoke-RestMethod -Method Post -Uri "$endpoint/openai/v1/embeddings" `
+        $answer = Invoke-RestMethod -Method Post -Uri "$endpoint/openai/v1/chat/completions" `
             -Authentication Bearer -Token $apiKey -ContentType 'application/json' -Body $body
         break
     } catch {
@@ -37,4 +41,4 @@ for ($attempt = 1; ; $attempt++) {
         Start-Sleep -Seconds 5
     }
 }
-"$deploymentName is ready: $($embedding.data[0].embedding.Count) dimensions"
+"$deploymentName is ready: $($answer.choices[0].message.content)"
