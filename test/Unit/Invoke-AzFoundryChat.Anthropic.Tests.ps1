@@ -288,7 +288,11 @@ Describe 'Invoke-AzFoundryChat with a Claude deployment' {
         }
 
         It 'keeps the text of a tool input cut off by max_tokens' {
-            $global:AzFoundryTestReply = @($global:AzFoundryTestReply | Where-Object { $_.delta.partial_json -ne '"Paris"}' })
+            # Only input_json_delta events have delta.partial_json: build.ps1 runs the tests in strict mode
+            $global:AzFoundryTestReply = @($global:AzFoundryTestReply | Where-Object {
+                    $_.type -ne 'content_block_delta' -or $_.delta.type -ne 'input_json_delta' -or
+                    $_.delta.partial_json -ne '"Paris"}'
+                })
             $result = @(Invoke-AzFoundryChat -Model 'claude-haiku-5-5' -Prompt 'hi' -Stream -PassThru 3>$null)[-1]
             $result.ToolCalls[0].ArgumentsJson | Should -Be '{"city":'
             $result.Message.ContentBlocks | Should -BeNullOrEmpty
