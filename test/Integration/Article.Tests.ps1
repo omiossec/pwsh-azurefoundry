@@ -9,7 +9,7 @@
 
     Needs Connect-AzAccount, AZURE_FOUNDRY_RG and AZURE_FOUNDRY_ACCOUNT, a chat deployment and a decision
     deployment on the resource, and the Cognitive Services Contributor role (08-deploy.ps1 creates the
-    'article-embedding' deployment; 09-cleanup.ps1 and AfterAll delete it).
+    'article-mistral-small' deployment; 09-cleanup.ps1 and AfterAll delete it).
 
     Then samples/article-teaser.ps1, the article's closing block, runs in a child pwsh with PwshAzureFoundry
     downloaded from the PowerShell Gallery (the version pinned in the article), never the repository copy.
@@ -65,7 +65,7 @@ if ($deploymentUri -and $armToken) {
 }
 '@
         } catch {
-            Write-Warning "Could not delete the article-embedding deployment: $_"
+            Write-Warning "Could not delete the article-mistral-small deployment: $_"
         }
         $script:runspace.Dispose()
     }

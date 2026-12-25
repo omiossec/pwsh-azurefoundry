@@ -274,7 +274,8 @@ function New-AzFoundryDeployment {
             if (-not $tasks -and $catalogueEntry) {
                 $tasks = @($catalogueEntry.Tasks)
             }
-            $null = Wait-AzFoundryDeploymentReady -Target $target -Name $deploymentName -Task $tasks
+            $null = Wait-AzFoundryDeploymentReady -Target $target -Name $deploymentName -Task $tasks `
+                -Format $model.format
         }
         $deployment
     }

@@ -18,3 +18,4 @@ $response = Invoke-RestMethod -Method Post -Uri "$endpoint/openai/v1/chat/comple
 
 $response.choices[0].message.content
 $response.usage
+

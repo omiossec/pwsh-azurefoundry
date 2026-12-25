@@ -10,6 +10,7 @@ function ConvertFrom-AzFoundryErrorResponse {
           {error:{code:"401", message}}                    gateway (code is a string number)
           {error:{type, code, message}}                    OpenAI style
           {error:{code, message, details}}                 Azure style (also ARM, details may be an array)
+          {type:'error', error:{type, message}}            Anthropic (the type is the code)
           {error:{code:400, message, responseCode}}        provisioning deployment (numeric code)
           {detail:[{type, loc[], msg}]}                    systemone 422 validation
           {error:{code:'content_filter', innererror:{code}}} content filter
@@ -59,6 +60,9 @@ function ConvertFrom-AzFoundryErrorResponse {
                 [string]$serviceError.responseCode
             } else {
                 [string]$serviceError.code
+            }
+            if (-not $code -and (& $hasProperty $parsed 'type') -and $parsed.type -eq 'error') {
+                $code = [string]$serviceError.type
             }
             $message = [string]$serviceError.message
             if ((& $hasProperty $serviceError 'details') -and $serviceError.details) {

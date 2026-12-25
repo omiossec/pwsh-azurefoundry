@@ -13,7 +13,7 @@ function Send-AzFoundryHttpRequest {
           $script:AzFoundryPostRetryableStatusCodes (429): a 5xx can come after the inference ran and was
           billed. Timeouts are not retried: the service can stall for 35-55 s, and a retry would double the
           wait and the cost.
-        - -Verbose shows method, URI, status and elapsed time. -Debug adds the headers (api-key and
+        - -Verbose shows method, URI, status and elapsed time. -Debug adds the headers (api-key, x-api-key and
           Authorization masked) and the bodies, cleaned with Hide-AzFoundrySecret. URIs are logged without
           their query string, except api-version.
 
@@ -64,7 +64,7 @@ function Send-AzFoundryHttpRequest {
                     -ExceptionType ([System.ArgumentException])))
     }
 
-    $secretHeaders = @('api-key', 'Authorization')
+    $secretHeaders = @('api-key', 'x-api-key', 'Authorization')
     $secrets = @(
         foreach ($name in $secretHeaders) {
             if ($Headers.ContainsKey($name) -and $Headers[$name]) {

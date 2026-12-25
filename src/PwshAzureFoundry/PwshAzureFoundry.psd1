@@ -1,6 +1,6 @@
 @{
     RootModule           = 'PwshAzureFoundry.psm1'
-    ModuleVersion        = '0.1.0'
+    ModuleVersion        = '0.2.0'
     CompatiblePSEditions = @('Core')
     GUID                 = 'e0616f7a-879f-41e9-9098-ff5aaf8c572a'
     Author               = 'Olivier Miossec'

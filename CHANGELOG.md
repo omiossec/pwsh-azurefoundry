@@ -9,6 +9,17 @@ stable versions are published to the PowerShell Gallery.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- `Invoke-AzFoundryChat` calls Claude (Anthropic) deployments on `POST /anthropic/v1/messages`, with streaming, tool
+  calling and JSON schema output. The API is picked from the deployment name (`*claude*`); `-Api` overrides it.
+
+### Fixed
+
+- The readiness check of `New-AzFoundryDeployment` probes Claude deployments on the Anthropic route.
+
 ## [0.1.0] - 2026-11-21
 
 First stable version, published to the PowerShell Gallery. Changes since 0.1.0-alpha:
@@ -58,6 +69,7 @@ From the phase 9 review of the module and the samples:
   deployment fails; `decision-triage.ps1` escapes formula characters in ticket text; parameter validation and a
   tool-argument check in the other samples.
 
-[Unreleased]: https://github.com/omiossec/pwsh-azurefoundry/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/omiossec/pwsh-azurefoundry/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/omiossec/pwsh-azurefoundry/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/omiossec/pwsh-azurefoundry/compare/v0.1.0-alpha...v0.1.0
 [0.1.0-alpha]: https://github.com/omiossec/pwsh-azurefoundry/releases/tag/v0.1.0-alpha
