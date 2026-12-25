@@ -9,9 +9,15 @@ function Get-AzFoundryAuthHeader {
         with a token for $script:AzFoundryTokenScope taken from the module token cache. Keeping the two
         headers separate makes debug output unambiguous (spec section 4.1).
 
+        The Anthropic route needs another key header and another scope (Get-AzFoundryAnthropicRoute).
+
         The returned hashtable holds a plain-text secret: pass it straight to the HTTP helper and never log it.
     .PARAMETER Connection
         The resolved connection.
+    .PARAMETER KeyHeader
+        Name of the header that carries the API key.
+    .PARAMETER TokenScope
+        Scope of the Entra ID token.
     .EXAMPLE
         $headers = Get-AzFoundryAuthHeader -Connection $connection
     #>
@@ -19,7 +25,12 @@ function Get-AzFoundryAuthHeader {
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)]
-        [AzFoundryConnection]$Connection
+        [AzFoundryConnection]$Connection,
+
+        [ValidateSet('api-key', 'x-api-key')]
+        [string]$KeyHeader = 'api-key',
+
+        [string]$TokenScope = $script:AzFoundryTokenScope
     )
 
     switch ($Connection.AuthMode) {
@@ -31,10 +42,10 @@ function Get-AzFoundryAuthHeader {
                             -TargetObject $Connection.Endpoint -ExceptionType ([System.InvalidOperationException]) `
                             -RecommendedAction 'Run Connect-AzFoundry with -ApiKey, or use -UseEntraId.'))
             }
-            return @{ 'api-key' = ConvertFrom-AzFoundrySecureString -SecureString $Connection.ApiKey }
+            return @{ $KeyHeader = ConvertFrom-AzFoundrySecureString -SecureString $Connection.ApiKey }
         }
         'EntraId' {
-            $resource = $script:AzFoundryTokenScope -replace '/\.default$', ''
+            $resource = $TokenScope -replace '/\.default$', ''
             $token = Get-AzFoundryAccessToken -ResourceUrl $resource
             return @{ Authorization = 'Bearer ' + (ConvertFrom-AzFoundrySecureString -SecureString $token.Token) }
         }

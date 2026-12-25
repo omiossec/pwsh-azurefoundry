@@ -28,6 +28,10 @@ function Invoke-AzFoundryStreamRequest {
         Request body: a hashtable or object (serialised to JSON) or a JSON string. It must ask for a stream.
     .PARAMETER TimeoutSec
         Timeout for the response headers and for each read of the body, in seconds.
+    .PARAMETER AuthOption
+        Other parameters of Get-AzFoundryAuthHeader (KeyHeader, TokenScope), for a route that needs them.
+    .PARAMETER AdditionalHeader
+        Extra request headers that hold no secret (anthropic-version).
     .PARAMETER ResponseHeaders
         A hashtable that receives the response headers (for the rate-limit information).
     .EXAMPLE
@@ -50,7 +54,11 @@ function Invoke-AzFoundryStreamRequest {
         [ValidateRange(1, 3600)]
         [int]$TimeoutSec = $script:AzFoundryDefaultTimeoutSec,
 
-        [hashtable]$ResponseHeaders
+        [hashtable]$ResponseHeaders,
+
+        [hashtable]$AdditionalHeader = @{},
+
+        [hashtable]$AuthOption = @{}
     )
 
     $uri = [uri]($Connection.Endpoint.TrimEnd('/') + $Path)
@@ -62,7 +70,7 @@ function Invoke-AzFoundryStreamRequest {
                     -ExceptionType ([System.ArgumentException])))
     }
 
-    $headers = Get-AzFoundryAuthHeader -Connection $Connection
+    $headers = Get-AzFoundryAuthHeader -Connection $Connection @AuthOption
     $secrets = @($headers.Values | ForEach-Object { [string]$_; [string]$_ -replace '^Bearer\s+', '' })
     $json = if ($Body -is [string]) { $Body } else { ConvertTo-Json -InputObject $Body -Depth 20 -Compress }
 
@@ -70,6 +78,10 @@ function Invoke-AzFoundryStreamRequest {
     foreach ($name in $headers.Keys | Sort-Object) {
         Write-Debug "  ${name}: ***"
     }
+    foreach ($name in $AdditionalHeader.Keys | Sort-Object) {
+        Write-Debug "  ${name}: $($AdditionalHeader[$name])"
+    }
+    $headers += $AdditionalHeader
     Write-Debug "  Body: $(Hide-AzFoundrySecret -Text $json -Secret $secrets)"
 
     # Maps a transport exception (timeout, connection failure) to a terminating error.

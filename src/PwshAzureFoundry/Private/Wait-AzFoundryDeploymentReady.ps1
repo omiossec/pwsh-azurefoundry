@@ -11,6 +11,8 @@ function Wait-AzFoundryDeploymentReady {
 
           decision        POST /providers/microsoft/v1/systemone, one predicate on the state 'ping'
           chatCompletion  POST /openai/v1/chat/completions, 'ping' with max_tokens 1
+          chatCompletion, Anthropic format
+                          POST /anthropic/v1/messages, 'ping' with max_tokens 1
           embeddings      POST /openai/v1/embeddings, input 'ping'
 
         Each probe uses a few tokens. Models with none of these capabilities (image, audio...) are not probed.
@@ -28,6 +30,8 @@ function Wait-AzFoundryDeploymentReady {
         Deployment name.
     .PARAMETER Task
         Capabilities of the model (chatCompletion, embeddings, decision...).
+    .PARAMETER Format
+        Format of the model (OpenAI, Anthropic, Mistral AI...).
     .PARAMETER TimeoutSec
         Maximum wait. Defaults to $script:AzFoundryReadinessTimeoutSec.
     .EXAMPLE
@@ -45,6 +49,8 @@ function Wait-AzFoundryDeploymentReady {
         [AllowEmptyCollection()]
         [string[]]$Task = @(),
 
+        [string]$Format,
+
         [ValidateRange(1, 3600)]
         [int]$TimeoutSec = $script:AzFoundryReadinessTimeoutSec
     )
@@ -57,6 +63,11 @@ function Wait-AzFoundryDeploymentReady {
                 state     = 'ping'
                 questions = @{ ready = @{ type = 'noul'; instructions = 'Is this a test message?' } }
             }
+        }
+    } elseif ($Format -eq 'Anthropic') {
+        @{
+            Path = '/anthropic/v1/messages'
+            Body = [ordered]@{ model = $Name; max_tokens = 1; messages = @(@{ role = 'user'; content = 'ping' }) }
         }
     } elseif ($Task -contains 'chatCompletion') {
         @{
@@ -96,11 +107,16 @@ function Wait-AzFoundryDeploymentReady {
         return $false
     }
 
-    Write-Verbose "Checking that $Name answers on $($connection.Endpoint)$($probe.Path)."
+    $request = if ($Format -eq 'Anthropic') {
+        Get-AzFoundryAnthropicRoute -Connection $connection
+    } else {
+        @{ Connection = $connection; Path = $probe.Path }
+    }
+    Write-Verbose "Checking that $Name answers on $($request.Connection.Endpoint)$($probe.Path)."
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     while ($true) {
         try {
-            $null = Invoke-AzFoundryRequest -Connection $connection -Path $probe.Path -Body $probe.Body -TimeoutSec 60
+            $null = Invoke-AzFoundryRequest @request -Body $probe.Body -TimeoutSec 60
             Write-Verbose ('{0} answers on the data plane ({1:N0} s).' -f $Name, $stopwatch.Elapsed.TotalSeconds)
             return $true
         } catch {

@@ -18,6 +18,10 @@ class AzFoundryMessage {
     # the wire shape { id, type, function = { name, arguments } }.
     [object[]] $ToolCalls
 
+    # Original content blocks of an answer from a Claude model (role 'assistant'), thinking blocks included.
+    # Sent back unchanged to the Anthropic Messages API; never part of a chat completions request.
+    [object[]] $ContentBlocks
+
     AzFoundryMessage() {}
 
     AzFoundryMessage([string]$role, [string]$content) {

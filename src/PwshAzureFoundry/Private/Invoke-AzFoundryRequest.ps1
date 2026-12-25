@@ -23,6 +23,10 @@ function Invoke-AzFoundryRequest {
         Query string parameters. $null values are skipped.
     .PARAMETER TimeoutSec
         Request timeout in seconds. Defaults to $script:AzFoundryDefaultTimeoutSec (120).
+    .PARAMETER AuthOption
+        Other parameters of Get-AzFoundryAuthHeader (KeyHeader, TokenScope), for a route that needs them.
+    .PARAMETER AdditionalHeader
+        Extra request headers that hold no secret (anthropic-version).
     .PARAMETER IncludeResponseInfo
         Return { StatusCode, Headers, Content } instead of the parsed content alone (rate-limit headers).
     .EXAMPLE
@@ -45,6 +49,10 @@ function Invoke-AzFoundryRequest {
 
         [hashtable]$Query,
 
+        [hashtable]$AdditionalHeader = @{},
+
+        [hashtable]$AuthOption = @{},
+
         [ValidateRange(1, 3600)]
         [int]$TimeoutSec = $script:AzFoundryDefaultTimeoutSec,
 
@@ -63,7 +71,9 @@ function Invoke-AzFoundryRequest {
         }
     }
 
-    $headers = Get-AzFoundryAuthHeader -Connection $Connection
+    $headers = Get-AzFoundryAuthHeader -Connection $Connection @AuthOption
+    $secrets = @($headers.Values | ForEach-Object { [string]$_; [string]$_ -replace '^Bearer\s+', '' })
+    $headers += $AdditionalHeader
     $send = @{
         Uri        = $uri
         Method     = $Method
@@ -80,7 +90,6 @@ function Invoke-AzFoundryRequest {
 
     $response = Send-AzFoundryHttpRequest @send
     if ($response.StatusCode -lt 200 -or $response.StatusCode -ge 300) {
-        $secrets = @($headers.Values | ForEach-Object { [string]$_; [string]$_ -replace '^Bearer\s+', '' })
         $PSCmdlet.ThrowTerminatingError((ConvertTo-AzFoundryErrorRecord -Response $response -Method $Method `
                     -Uri $uri -Secret $secrets))
     }

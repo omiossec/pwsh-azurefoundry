@@ -7,6 +7,12 @@ function Invoke-AzFoundryChat {
     .DESCRIPTION
         Calls POST /openai/v1/chat/completions on the resource. The deployment is picked by -Model.
 
+        Claude models (Anthropic) do not answer on that route: a deployment with 'claude' in its name is called on
+        POST /anthropic/v1/messages, with the same parameters and output. Use -Api Messages for a Claude deployment
+        with another name. On this API, -Temperature, -TopP, -Seed and -ResponseFormat json_object are not
+        supported (AzFoundryParameterNotSupported), and -MaxTokens defaults to 16000 and includes the tokens the
+        model uses to think: a very low value can give an empty answer with FinishReason 'length'.
+
         Give the conversation with -Message (AzFoundryMessage objects from New-AzFoundryMessage, or hashtables
         in the wire shape @{ role = ...; content = ... }), or use -Prompt for a single user message.
         -SystemPrompt adds a system message at the start in both cases.
@@ -31,6 +37,9 @@ function Invoke-AzFoundryChat {
         Get-AzFoundryDeployment | Invoke-AzFoundryChat -Prompt 'hi' calls every deployment.
     .PARAMETER Model
         Deployment name, for example Mistral-Large-3. Binds from the Name property of pipeline objects.
+    .PARAMETER Api
+        API of the deployment: Auto (default; Messages when the deployment name contains 'claude', else
+        ChatCompletions), ChatCompletions (/openai/v1/chat/completions) or Messages (/anthropic/v1/messages).
     .PARAMETER Prompt
         Text of a single user message (shortcut for -Message).
     .PARAMETER Message
@@ -60,7 +69,8 @@ function Invoke-AzFoundryChat {
         Forcing a function by name is model-specific: Mistral models reject it (422). To force one function on any
         model, pass only that tool with -Tool and use -ToolChoice required.
     .PARAMETER ExtraBody
-        Hashtable merged last into the request body, for parameters this cmdlet does not expose. The service
+        Hashtable merged last into the request body, for parameters this cmdlet does not expose, in the format of
+        the API of the deployment (for Claude: @{ output_config = @{ effort = 'low' } }). The service
         rejects fields the model does not know (400 unrecognized_request_argument).
     .PARAMETER Stream
         Write the answer to the pipeline as it arrives (PwshAzureFoundry.ChatChunk objects).
@@ -77,15 +87,25 @@ function Invoke-AzFoundryChat {
     .PARAMETER ApiKey
         API key (SecureString) overriding the session authentication.
     .PARAMETER UseEntraId
-        Use an Entra ID token (Az.Accounts and Connect-AzAccount) instead of a key.
+        Use an Entra ID token (Az.Accounts and Connect-AzAccount) instead of a key. The token is for
+        https://cognitiveservices.azure.com, or https://ai.azure.com on the Messages API (Claude models).
     .PARAMETER AllowCustomEndpoint
         Accept an -Endpoint host outside Azure (*.services.ai.azure.com, *.openai.azure.com,
         *.cognitiveservices.azure.com), such as a custom domain or a gateway. The key or token is sent to it;
-        a warning is shown once per host.
+        a warning is shown once per host. With Entra ID, a call to a Claude model sends that host a token for
+        https://ai.azure.com: allow only a host you trust.
     .EXAMPLE
         Invoke-AzFoundryChat -Model 'Mistral-Large-3' -Prompt 'Say hello in French.'
 
         Sends one user message and shows the answer.
+    .EXAMPLE
+        Invoke-AzFoundryChat -Model 'claude-haiku-5-5' -Prompt 'I am going to Paris, what should I see?'
+
+        Calls a Claude deployment, on the Anthropic Messages API.
+    .EXAMPLE
+        Invoke-AzFoundryChat -Model 'travel-assistant' -Api Messages -Prompt 'What should I see in Paris?'
+
+        Calls a Claude deployment whose name does not contain 'claude'.
     .EXAMPLE
         $history = @(
             New-AzFoundryMessage -Role user -Content 'I am going to Paris, what should I see?'
@@ -124,6 +144,9 @@ function Invoke-AzFoundryChat {
         [Alias('Name')]
         [ValidateNotNullOrEmpty()]
         [string]$Model,
+
+        [ValidateSet('Auto', 'ChatCompletions', 'Messages')]
+        [string]$Api = 'Auto',
 
         [Parameter(Mandatory, Position = 0, ParameterSetName = 'Prompt')]
         [ValidateNotNullOrEmpty()]
@@ -253,14 +276,34 @@ function Invoke-AzFoundryChat {
         $ToolChoice -notin 'auto', 'none', 'required'
         $toolHint = "The model may not support forcing the function '$ToolChoice' (Mistral models answer 422). " +
         'Use -ToolChoice required, with -Tool set to that function only.'
+        $claudeToolHint = 'Recent Claude models do not accept a forced tool call. Use -ToolChoice auto, and ask for ' +
+        'the tool in the prompt.'
+        $apiHint = "The deployment '{0}' does not support this API. If it is a Claude model, use -Api Messages."
+
+        # Run in process, when -Model is bound from the pipeline.
+        $usesMessagesApi = { $Api -eq 'Messages' -or ($Api -eq 'Auto' -and $Model -like '*claude*') }
+
         $toError = {
             param([System.Management.Automation.ErrorRecord]$ErrorRecord)
-            if (-not $forcesFunction -or $ErrorRecord.CategoryInfo.Category -ne 'InvalidArgument') {
+            $isMessagesApi = & $usesMessagesApi
+            $category = $ErrorRecord.CategoryInfo.Category
+            $serviceError = $ErrorRecord.Exception.Data['AzFoundryError']
+            $hint = if (-not $serviceError) {
+                $null
+            } elseif (-not $isMessagesApi -and $serviceError.Code -eq 'api_not_supported') {
+                $apiHint -f $Model
+            } elseif ($isMessagesApi -and $category -eq 'InvalidArgument' -and
+                ($forcesFunction -or $ToolChoice -eq 'required')) {
+                $claudeToolHint
+            } elseif (-not $isMessagesApi -and $category -eq 'InvalidArgument' -and $forcesFunction) {
+                $toolHint
+            }
+            if (-not $hint) {
                 return $ErrorRecord
             }
             New-AzFoundryErrorRecord -Exception $ErrorRecord.Exception -Message $ErrorRecord.Exception.Message `
-                -ErrorId ($ErrorRecord.FullyQualifiedErrorId -split ',')[0] -Category InvalidArgument `
-                -TargetObject $ErrorRecord.TargetObject -RecommendedAction $toolHint
+                -ErrorId ($ErrorRecord.FullyQualifiedErrorId -split ',')[0] -Category $category `
+                -TargetObject $ErrorRecord.TargetObject -RecommendedAction $hint
         }
 
         $collected = [System.Collections.Generic.List[object]]::new()
@@ -268,20 +311,25 @@ function Invoke-AzFoundryChat {
         $invokeChat = {
             param([object[]]$Conversation)
 
-            $messages = [System.Collections.Generic.List[object]]::new()
             if ($SystemPrompt) {
-                $messages.Add([AzFoundryMessage]::new('system', $SystemPrompt).ToHashtable())
-            }
-            foreach ($item in ConvertTo-AzFoundryRequestMessage -InputObject $Conversation) {
-                $messages.Add($item)
+                $Conversation = @([AzFoundryMessage]::new('system', $SystemPrompt)) + $Conversation
             }
 
-            $body = [ordered]@{
-                model    = $Model
-                messages = $messages.ToArray()
-            }
-            foreach ($key in $options.Keys) {
-                $body[$key] = $options[$key]
+            $isMessagesApi = & $usesMessagesApi
+            if ($isMessagesApi) {
+                $request = Get-AzFoundryAnthropicRoute -Connection $connection
+                $body = ConvertTo-AzFoundryAnthropicRequest -Model $Model -Conversation $Conversation -Option $options
+                $toResult = 'ConvertTo-AzFoundryAnthropicChatResult'
+            } else {
+                $request = @{ Connection = $connection; Path = '/openai/v1/chat/completions' }
+                $body = [ordered]@{
+                    model    = $Model
+                    messages = @(ConvertTo-AzFoundryRequestMessage -InputObject $Conversation)
+                }
+                foreach ($key in $options.Keys) {
+                    $body[$key] = $options[$key]
+                }
+                $toResult = 'ConvertTo-AzFoundryChatResult'
             }
             if ($ExtraBody) {
                 foreach ($key in $ExtraBody.Keys) {
@@ -289,39 +337,38 @@ function Invoke-AzFoundryChat {
                 }
             }
 
-            $path = '/openai/v1/chat/completions'
-            Write-Verbose ('Chat with {0}: {1} message(s){2}.' -f $Model, $messages.Count,
+            Write-Verbose ('Chat with {0}: {1} message(s){2}.' -f $Model, $Conversation.Count,
                 $(if ($Stream) { ', streaming' }))
 
             if (-not $Stream) {
-                $response = Invoke-AzFoundryRequest -Connection $connection -Path $path -Body $body `
-                    -TimeoutSec $TimeoutSec -IncludeResponseInfo
+                $response = Invoke-AzFoundryRequest @request -Body $body -TimeoutSec $TimeoutSec -IncludeResponseInfo
                 if ($Raw) {
                     return $response.Content
                 }
-                $result = ConvertTo-AzFoundryChatResult -Response $response.Content -Headers $response.Headers
+                $result = & $toResult -Response $response.Content -Headers $response.Headers
                 Write-Verbose ('Finish reason: {0}; tokens: {1}.' -f $result.FinishReason, $result.Usage.TotalTokens)
                 return $result
             }
 
-            $aggregator = [AzFoundryChatStream]::new()
-            $responseHeaders = @{}
-            $stream = @{
-                Connection      = $connection
-                Path            = $path
-                Body            = $body
-                TimeoutSec      = $TimeoutSec
-                ResponseHeaders = $responseHeaders
+            $aggregator = if ($isMessagesApi) {
+                [AzFoundryAnthropicStream]::new()
+            } else {
+                [AzFoundryChatStream]::new()
             }
+            $responseHeaders = @{}
+            $request['Body'] = $body
+            $request['TimeoutSec'] = $TimeoutSec
+            $request['ResponseHeaders'] = $responseHeaders
             # The pipeline (not a foreach over the output) keeps the chunks flowing as they arrive.
-            Invoke-AzFoundryStreamRequest @stream | ForEach-Object {
+            Invoke-AzFoundryStreamRequest @request | ForEach-Object {
                 $chunks = $aggregator.Add($_)
                 if ($Raw) { $_ } else { $chunks }
             }
             Write-Verbose ('Stream finished: {0} chunk(s), finish reason {1}.' -f $aggregator.ChunkCount,
                 $aggregator.FinishReason)
             if ($PassThru) {
-                ConvertTo-AzFoundryChatResult -Response $aggregator.ToCompletion() -Headers $responseHeaders
+                $response = if ($isMessagesApi) { $aggregator.ToMessage() } else { $aggregator.ToCompletion() }
+                & $toResult -Response $response -Headers $responseHeaders
             }
         }
     }

@@ -5,12 +5,12 @@
     Needs 01-connect.ps1. Sets $deploymentUri for 09-cleanup.ps1. Needs the Cognitive Services Contributor
     role on the resource.
 #>
-$deploymentName = 'article-embedding'
+$deploymentName = 'article-mistral-small'
 $deploymentUri  = "${account}/deployments/${deploymentName}?api-version=$armApi"
 
 $body = @{
     sku        = @{ name = 'GlobalStandard'; capacity = 5 }   # 5 requests and 5000 tokens per minute
-    properties = @{ model = @{ format = 'OpenAI'; name = 'text-embedding-3-small'; version = '1' } }
+    properties = @{ model = @{ format = 'Mistral AI'; name = 'mistral-small-2503'; version = '1' } }
 } | ConvertTo-Json -Depth 5
 
 $deployment = Invoke-RestMethod -Method Put -Uri $deploymentUri -Authentication Bearer -Token $armToken `

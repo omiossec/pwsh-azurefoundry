@@ -11,6 +11,14 @@ $script:AzFoundryTokenCache = @{}
 # Entra scope for data-plane tokens (spec section 2.1: both cognitiveservices and ai.azure.com work).
 $script:AzFoundryTokenScope = 'https://cognitiveservices.azure.com/.default'
 
+# Anthropic Messages API (Claude deployments). max_tokens is required by the API; the thinking of the model counts
+# in it, so a low default would cut answers off.
+$script:AzFoundryAnthropicVersion   = '2026-10-21'
+$script:AzFoundryAnthropicMaxTokens = 16000
+# Its authentication differs from the other routes: the key in x-api-key (api-key gets a 401), and its own scope.
+$script:AzFoundryAnthropicKeyHeader  = 'x-api-key'
+$script:AzFoundryAnthropicTokenScope = 'https://ai.azure.com/.default'
+
 # Az.Accounts is a soft dependency (management cmdlets and Entra ID auth only).
 $script:AzFoundryAzAccountsMinVersion = '2.13.0'
 

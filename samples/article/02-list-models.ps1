@@ -14,8 +14,7 @@ $catalog.value |
     Format-Table format, name, version, lifecycleStatus
 
 # What is already deployed on the resource
-$deployments = (Invoke-RestMethod -Uri "${account}/deployments?api-version=$armApi" `
-        -Authentication Bearer -Token $armToken).value
+$deployments = (Invoke-RestMethod -Uri "${account}/deployments?api-version=$armApi" -Authentication Bearer -Token $armToken).value
 
 $deployments | ForEach-Object {
     [pscustomobject]@{

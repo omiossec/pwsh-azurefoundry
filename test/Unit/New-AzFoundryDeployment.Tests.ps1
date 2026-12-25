@@ -207,6 +207,20 @@ Describe 'Wait-AzFoundryDeploymentReady' {
         $calls[0].Headers['api-key'] | Should -Be 'ready-key-0123'
     }
 
+    It 'probes a Claude deployment on the Anthropic route' {
+        Add-TestArmRoute POST '.' (New-TestResponse -Content '{}')
+        InModuleScope PwshAzureFoundry -Parameters @{ T = $readyTarget } {
+            param($T)
+            Wait-AzFoundryDeploymentReady -Target $T -Name 'dep' -Task 'chatCompletion' -Format 'Anthropic'
+        } | Should -BeTrue
+        $calls = Get-TestArmCall POST
+        $calls.Count | Should -Be 1
+        $calls[0].Uri | Should -Be 'https://test-foundry.services.ai.azure.com/anthropic/v1/messages'
+        $calls[0].Headers['anthropic-version'] | Should -Be '2026-10-21'
+        $calls[0].Headers['x-api-key'] | Should -Be 'ready-key-0123'
+        $calls[0].Body.max_tokens | Should -Be 1
+    }
+
     It 'does not probe a model with no chat, embeddings or decision capability' {
         Invoke-Ready -Task @('audio') | Should -BeTrue
         Get-TestArmCall | Should -BeNullOrEmpty

@@ -27,10 +27,13 @@ function Connect-AzFoundry {
         API key of the resource, as a SecureString (Read-Host -AsSecureString).
     .PARAMETER UseEntraId
         Authenticate with an Entra ID token (needs Az.Accounts and Connect-AzAccount) instead of a key.
+        The token is for https://cognitiveservices.azure.com, or https://ai.azure.com when a Claude model is called.
     .PARAMETER AllowCustomEndpoint
         Accept an -Endpoint host outside Azure (*.services.ai.azure.com, *.openai.azure.com,
         *.cognitiveservices.azure.com), such as a custom domain or a gateway. Without it, such a host is refused
         so that a mistyped or tampered endpoint never receives the key or token. With it, a warning is shown.
+        With -UseEntraId, that host receives your Entra ID tokens, including the https://ai.azure.com token of the
+        calls to Claude models: allow only a host you trust.
     .PARAMETER ResourceGroupName
         Resource group of the Foundry resource (Arm parameter set).
     .PARAMETER AccountName

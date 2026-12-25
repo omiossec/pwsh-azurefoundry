@@ -7,7 +7,7 @@
 $history = [System.Collections.Generic.List[hashtable]]::new()
 $history.Add(@{ role = 'system'; content = 'You are a concise travel guide.' })
 
-foreach ($question in 'I am going to Paris, what should I see?', 'What is so great about #1?') {
+foreach ($question in 'I am going to Paris, what should I see?', 'What is so great about #2?') {
     $history.Add(@{ role = 'user'; content = $question })
 
     $body = @{

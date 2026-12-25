@@ -5,7 +5,7 @@
 models (LLM chat, embeddings, decision models), list available and deployed models, deploy and
 remove models, and get the endpoint URI and keys, all from PowerShell, without `curl` or the `az` CLI.
 
-> **Status: 0.1.0**, the first stable version, on the [PowerShell Gallery](https://www.powershellgallery.com/packages/PwshAzureFoundry).
+> **Status: 0.2.0**, on the [PowerShell Gallery](https://www.powershellgallery.com/packages/PwshAzureFoundry).
 > Changes are listed in the [CHANGELOG](CHANGELOG.md).
 
 ---

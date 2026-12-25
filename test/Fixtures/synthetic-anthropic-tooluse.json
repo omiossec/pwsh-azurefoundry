@@ -1,0 +1,14 @@
+{
+  "id": "msg_test_2",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    { "type": "thinking", "thinking": "", "signature": "c2lnbmF0dXJl" },
+    { "type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": { "city": "Paris" } },
+    { "type": "tool_use", "id": "toolu_2", "name": "get_time", "input": {} }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": { "input_tokens": 30, "output_tokens": 12 }
+}

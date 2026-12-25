@@ -52,8 +52,12 @@ Connect-AzFoundry -ResourceGroupName 'rg-lab' -AccountName '<resource>' -UseEntr
   unless you add `-AllowCustomEndpoint` to `Connect-AzFoundry` or to the cmdlet's `-Endpoint`; it then works with
   a warning, once per host. `AZURE_FOUNDRY_ENDPOINT` accepts only Azure hosts: use
   `Connect-AzFoundry -AllowCustomEndpoint` for a custom one.
-- The key is sent in the `api-key` header and Entra ID tokens in `Authorization: Bearer`. Tokens (scope
-  `https://cognitiveservices.azure.com/.default`) are cached and refreshed 5 minutes before they expire.
+- The key is sent in the `api-key` header (`x-api-key` for Claude models) and Entra ID tokens in
+  `Authorization: Bearer`. Tokens are cached and refreshed 5 minutes before they expire. Their scope is
+  `https://cognitiveservices.azure.com/.default`, or `https://ai.azure.com/.default` for Claude models.
+- With `-AllowCustomEndpoint`, the custom host receives your key or Entra ID token. With Entra ID, a call to a Claude
+  model sends it a token for `https://ai.azure.com`, not `https://cognitiveservices.azure.com`: allow only a host you
+  trust.
 - Connecting with `-ResourceGroupName`/`-AccountName` also sets the default resource of the management
   cmdlets, so `Get-AzFoundryDeployment` then needs no parameters.
 - `Get-AzFoundryConnection` shows the connection, never the key. `Disconnect-AzFoundry` clears it.
@@ -175,11 +179,13 @@ Builds a function tool definition (`AzFoundryTool`) for `Invoke-AzFoundryChat -T
 
 ### Invoke-AzFoundryChat
 
-`POST /openai/v1/chat/completions`. The deployment is picked by `-Model`.
+`POST /openai/v1/chat/completions`, or `POST /anthropic/v1/messages` for Claude models. The deployment is picked by
+`-Model`.
 
 | Parameter | Notes |
 |---|---|
 | `-Model` | deployment name; binds from the `Name` property of piped objects |
+| `-Api` | `Auto` (default: `Messages` when the deployment name contains `claude`), `ChatCompletions` or `Messages` |
 | `-Prompt` / `-Message` | one user message, or a whole conversation (`AzFoundryMessage` or `@{ role; content }`, pipeline) |
 | `-SystemPrompt` | system message added at the start |
 | `-MaxTokens`, `-Temperature`, `-TopP`, `-Stop`, `-Seed` | sent only when given; ranges are model-specific (Mistral: temperature 0–1) |
@@ -201,6 +207,25 @@ Invoke-AzFoundryChat -Model 'Mistral-Large-3' -Prompt 'Tell me a story' -Stream 
 
 # Same prompt to every Mistral deployment
 Get-AzFoundryDeployment -Name 'Mistral*' | Invoke-AzFoundryChat -Prompt 'Say hi in five words'
+```
+
+**Claude models.** Same parameters and output, with these differences:
+
+- A Claude deployment whose name does not contain `claude` needs `-Api Messages`.
+- `-Temperature`, `-TopP`, `-Seed` and `-ResponseFormat json_object` are refused (`AzFoundryParameterNotSupported`).
+  Pass a JSON schema to `-ResponseFormat` for JSON output.
+- `-MaxTokens` defaults to 16000 (the API requires a value). It includes the tokens the model uses to think, so a very
+  low value can give an empty answer with `FinishReason` `length`.
+- `-ExtraBody` takes Anthropic fields, for example `@{ output_config = @{ effort = 'low' } }`. It replaces a whole
+  top-level field, so do not combine `output_config` with a JSON schema in `-ResponseFormat`.
+- `-Raw` outputs the Anthropic response or stream events. `Created` is empty, and so is `RateLimit` when the service
+  sends no `x-ratelimit-*` header.
+- Append `ChatResult.Message` to the history as is: it keeps the thinking blocks the model needs back
+  (`ContentBlocks`).
+
+```powershell
+Invoke-AzFoundryChat -Model 'claude-haiku-5-5' -Prompt 'I am going to Paris, what should I see?'
+Invoke-AzFoundryChat -Model 'travel-assistant' -Api Messages -Prompt 'What should I see in Paris?'
 ```
 
 **Tool calling.** The module sends the tool definitions and returns the calls the model asks for; it never
